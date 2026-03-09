@@ -182,7 +182,4 @@ GET http://localhost:5000/analyze?company=Tesla
 - If `NEWS_API_KEY` is missing, sentiment analysis runs with an empty headline list (score = 0).
 - If `GEMINI_API_KEY` is missing, a basic fallback insight is shown instead.
 - Stock data requires an internet connection at runtime.
-
 ---
-
-*Built for hackathon demo purposes. Not financial advice.*
