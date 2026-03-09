@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MarketMind — AI Market Sentiment Analyzer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ─── Reset & Base ─────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:          #080c10;
+      --surface:     #0d1520;
+      --surface-2:   #111d2e;
+      --border:      #1e3048;
+      --border-glow: #1e4a72;
+      --accent:      #00d4ff;
+      --accent-dim:  #0099bb;
+      --accent-glow: rgba(0,212,255,0.15);
+      --green:       #00ff9d;
+      --green-dim:   #00cc7a;
+      --red:         #ff4757;
+      --red-dim:     #cc3345;
+      --yellow:      #ffd32a;
+      --text:        #c8dff0;
+      --text-dim:    #607a94;
+      --text-faint:  #334f68;
+      --mono:        'Space Mono', monospace;
+      --sans:        'Syne', sans-serif;
+      --radius:      6px;
+      --gutter:      24px;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      min-height: 100vh;
+      overflow-x: hidden;
+      cursor: crosshair;
+    }
+
+    /* Subtle scanline texture */
+    body::before {
+      content: '';
+      position: fixed; inset: 0; z-index: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.08) 2px,
+        rgba(0,0,0,0.08) 4px
+      );
+      pointer-events: none;
+    }
+
+    /* ─── Layout ────────────────────────────────────────────────────── */
+    .wrapper {
+      position: relative; z-index: 1;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 0 var(--gutter) 80px;
+    }
+
+    /* ─── Header ────────────────────────────────────────────────────── */
+    header {
+      padding: 48px 0 40px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 48px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+
+    .logo-block {}
+    .logo-eyebrow {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.3em;
+      color: var(--accent);
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+    .logo-title {
+      font-family: var(--sans);
+      font-size: clamp(32px, 5vw, 52px);
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -0.03em;
+      color: #fff;
+    }
+    .logo-title span {
+      color: var(--accent);
+      text-shadow: 0 0 20px var(--accent), 0 0 40px rgba(0,212,255,0.4);
+    }
+    .logo-sub {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-dim);
+      margin-top: 10px;
+      letter-spacing: 0.05em;
+    }
+
+    .header-meta {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--text-faint);
+      text-align: right;
+      line-height: 1.8;
+    }
+    .header-meta .live-dot {
+      display: inline-block;
+      width: 6px; height: 6px;
+      background: var(--green);
+      border-radius: 50%;
+      margin-right: 6px;
+      box-shadow: 0 0 6px var(--green);
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50%       { opacity: 0.5; transform: scale(0.8); }
+    }
+
+    /* ─── Search Bar ────────────────────────────────────────────────── */
+    .search-section {
+      margin-bottom: 48px;
+    }
+
+    .search-label {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.2em;
+      color: var(--accent-dim);
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+
+    .search-row {
+      display: flex;
+      gap: 12px;
+      align-items: stretch;
+    }
+
+    .search-wrap {
+      flex: 1;
+      position: relative;
+    }
+
+    .search-prefix {
+      position: absolute; left: 16px; top: 50%; transform: translateY(-50%);
+      font-family: var(--mono);
+      font-size: 14px;
+      color: var(--accent);
+      pointer-events: none;
+      user-select: none;
+    }
+
+    #company-input {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      color: #fff;
+      font-family: var(--mono);
+      font-size: 15px;
+      padding: 16px 16px 16px 42px;
+      outline: none;
+      transition: border-color .2s, box-shadow .2s;
+      caret-color: var(--accent);
+    }
+    #company-input::placeholder { color: var(--text-faint); }
+    #company-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-glow), inset 0 0 20px rgba(0,212,255,0.03);
+    }
+
+    .suggestions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+    .suggestion-chip {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.05em;
+      padding: 4px 10px;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      color: var(--text-dim);
+      cursor: pointer;
+      transition: all .15s;
+      background: transparent;
+    }
+    .suggestion-chip:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: var(--accent-glow);
+    }
+
+    #analyze-btn {
+      background: var(--accent);
+      color: var(--bg);
+      border: none;
+      border-radius: var(--radius);
+      font-family: var(--sans);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 0 28px;
+      cursor: pointer;
+      transition: background .15s, transform .1s, box-shadow .15s;
+      white-space: nowrap;
+      min-height: 52px;
+    }
+    #analyze-btn:hover {
+      background: #33ddff;
+      box-shadow: 0 0 20px rgba(0,212,255,0.4);
+    }
+    #analyze-btn:active { transform: scale(0.98); }
+    #analyze-btn:disabled {
+      background: var(--border);
+      color: var(--text-dim);
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    /* ─── Loading ───────────────────────────────────────────────────── */
+    #loader {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 60px 0;
+      gap: 20px;
+    }
+    .loader-ring {
+      width: 48px; height: 48px;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loader-text {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-dim);
+      letter-spacing: 0.15em;
+    }
+    .loader-steps {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--text-faint);
+      text-align: center;
+      line-height: 2;
+    }
+
+    /* ─── Error ─────────────────────────────────────────────────────── */
+    #error-box {
+      display: none;
+      background: rgba(255,71,87,0.08);
+      border: 1px solid var(--red);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--red);
+      margin-bottom: 24px;
+    }
+
+    /* ─── Results Grid ──────────────────────────────────────────────── */
+    #results {
+      display: none;
+      animation: fadeUp 0.4s ease both;
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(16px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Company header bar */
+    .company-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 20px 24px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius) var(--radius) 0 0;
+      border-bottom: none;
+      margin-bottom: 0;
+    }
+    .company-name {
+      font-size: 20px;
+      font-weight: 700;
+      color: #fff;
+    }
+    .company-ticker {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      color: var(--accent);
+      background: var(--accent-glow);
+      border: 1px solid var(--accent);
+      border-radius: 4px;
+      padding: 3px 8px;
+    }
+
+    /* Stats row */
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      border: 1px solid var(--border);
+      border-top: 1px solid var(--border-glow);
+      margin-bottom: 24px;
+    }
+
+    .stat-card {
+      padding: 20px 24px;
+      border-right: 1px solid var(--border);
+      background: var(--surface-2);
+      position: relative;
+      overflow: hidden;
+    }
+    .stat-card:last-child { border-right: none; }
+    .stat-card::after {
+      content: '';
+      position: absolute; bottom: 0; left: 0; right: 0;
+      height: 2px;
+      background: var(--accent);
+      transform: scaleX(0);
+      transform-origin: left;
+      transition: transform .3s ease;
+    }
+    .stat-card:hover::after { transform: scaleX(1); }
+
+    .stat-label {
+      font-family: var(--mono);
+      font-size: 9px;
+      letter-spacing: 0.2em;
+      color: var(--text-faint);
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+    .stat-value {
+      font-family: var(--mono);
+      font-size: 22px;
+      font-weight: 700;
+      color: #fff;
+      line-height: 1;
+    }
+    .stat-sub {
+      font-family: var(--mono);
+      font-size: 10px;
+      margin-top: 4px;
+      color: var(--text-dim);
+    }
+    .positive { color: var(--green) !important; }
+    .negative { color: var(--red) !important; }
+    .neutral  { color: var(--yellow) !important; }
+
+    /* Two-column lower section */
+    .lower-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      margin-bottom: 24px;
+    }
+    @media (max-width: 640px) { .lower-grid { grid-template-columns: 1fr; } }
+
+    /* Panels */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .panel-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-2);
+    }
+    .panel-dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 6px var(--accent);
+    }
+    .panel-title {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.2em;
+      color: var(--text-dim);
+      text-transform: uppercase;
+    }
+    .panel-body { padding: 20px; }
+
+    /* Sentiment gauge */
+    .gauge-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+    .gauge-track {
+      width: 100%;
+      height: 8px;
+      background: var(--border);
+      border-radius: 4px;
+      overflow: hidden;
+      position: relative;
+    }
+    .gauge-fill {
+      height: 100%;
+      border-radius: 4px;
+      transition: width 0.8s cubic-bezier(.34,1.56,.64,1);
+    }
+    .gauge-label-row {
+      display: flex;
+      justify-content: space-between;
+      width: 100%;
+    }
+    .gauge-label-row span {
+      font-family: var(--mono);
+      font-size: 9px;
+      letter-spacing: 0.1em;
+      color: var(--text-faint);
+    }
+
+    /* Sentiment big number */
+    .sentiment-display {
+      text-align: center;
+      margin-bottom: 16px;
+    }
+    .sentiment-score-big {
+      font-family: var(--mono);
+      font-size: 40px;
+      font-weight: 700;
+      line-height: 1;
+    }
+    .sentiment-label-badge {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.2em;
+      padding: 4px 12px;
+      border-radius: 20px;
+      margin-top: 8px;
+      display: inline-block;
+    }
+    .badge-positive { background: rgba(0,255,157,0.1); color: var(--green); border: 1px solid var(--green); }
+    .badge-negative { background: rgba(255,71,87,0.1);  color: var(--red);   border: 1px solid var(--red); }
+    .badge-neutral  { background: rgba(255,211,42,0.1); color: var(--yellow);border: 1px solid var(--yellow); }
+
+    /* Breakdown bars */
+    .breakdown-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .breakdown-row:last-child { margin-bottom: 0; }
+    .breakdown-key {
+      font-family: var(--mono);
+      font-size: 10px;
+      width: 60px;
+      color: var(--text-dim);
+      flex-shrink: 0;
+    }
+    .breakdown-bar-bg {
+      flex: 1;
+      height: 6px;
+      background: var(--border);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    .breakdown-bar {
+      height: 100%;
+      border-radius: 3px;
+      transition: width 1s cubic-bezier(.34,1.56,.64,1);
+    }
+    .breakdown-pct {
+      font-family: var(--mono);
+      font-size: 10px;
+      width: 36px;
+      text-align: right;
+      color: var(--text-dim);
+    }
+
+    /* Headlines list */
+    .headline-item {
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+    }
+    .headline-item:last-child { border-bottom: none; padding-bottom: 0; }
+    .headline-dot {
+      width: 4px; height: 4px; border-radius: 50%;
+      background: var(--accent);
+      margin-top: 7px;
+      flex-shrink: 0;
+    }
+    .headline-text {
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--text-dim);
+    }
+
+    /* AI Insight panel (full width) */
+    .insight-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      margin-bottom: 24px;
+    }
+    .insight-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+      background: linear-gradient(90deg, #0a1829 0%, var(--surface-2) 100%);
+    }
+    .insight-ai-badge {
+      font-family: var(--mono);
+      font-size: 9px;
+      letter-spacing: 0.2em;
+      padding: 3px 8px;
+      border-radius: 20px;
+      background: rgba(0,212,255,0.1);
+      color: var(--accent);
+      border: 1px solid var(--accent-dim);
+    }
+    .insight-body {
+      padding: 24px;
+      font-size: 14px;
+      line-height: 1.8;
+      color: var(--text);
+    }
+
+    /* Markdown-like rendering in insight */
+    .insight-body strong { color: #fff; font-weight: 700; }
+    .insight-body em     { color: var(--accent-dim); }
+    .insight-body p      { margin-bottom: 14px; }
+    .insight-body p:last-child { margin-bottom: 0; }
+    .insight-body h2, .insight-body h3 {
+      color: var(--accent);
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.15em;
+      margin: 20px 0 8px;
+      text-transform: uppercase;
+    }
+    .insight-body ul {
+      padding-left: 20px;
+      margin-bottom: 14px;
+    }
+    .insight-body li { margin-bottom: 4px; }
+
+    /* ─── Footer ────────────────────────────────────────────────────── */
+    footer {
+      border-top: 1px solid var(--border);
+      padding-top: 24px;
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--text-faint);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    footer a { color: var(--text-dim); text-decoration: none; }
+    footer a:hover { color: var(--accent); }
+  </style>
+</head>
+<body>
+<div class="wrapper">
+
+  <!-- ── Header ── -->
+  <header>
+    <div class="logo-block">
+      <div class="logo-eyebrow">// AI-powered financial intelligence</div>
+      <div class="logo-title">Market<span>Mind</span></div>
+      <div class="logo-sub">SENTIMENT · SIGNALS · INSIGHTS</div>
+    </div>
+    <div class="header-meta">
+      <div><span class="live-dot"></span>LIVE DATA</div>
+      <div>POWERED BY GEMINI AI</div>
+      <div id="current-time">--:--:-- UTC</div>
+    </div>
+  </header>
+
+  <!-- ── Search ── -->
+  <section class="search-section">
+    <div class="search-label">// Enter company name or ticker</div>
+    <div class="search-row">
+      <div class="search-wrap">
+        <span class="search-prefix">❯</span>
+        <input
+          id="company-input"
+          type="text"
+          placeholder="e.g. Tesla, Apple, NVDA, Microsoft..."
+          autocomplete="off"
+          spellcheck="false"
+        />
+      </div>
+      <button id="analyze-btn" onclick="runAnalysis()">Analyze →</button>
+    </div>
+    <div class="suggestions">
+      <span class="suggestion-chip" onclick="quickSearch('Tesla')">TSLA</span>
+      <span class="suggestion-chip" onclick="quickSearch('Apple')">AAPL</span>
+      <span class="suggestion-chip" onclick="quickSearch('NVIDIA')">NVDA</span>
+      <span class="suggestion-chip" onclick="quickSearch('Microsoft')">MSFT</span>
+      <span class="suggestion-chip" onclick="quickSearch('Amazon')">AMZN</span>
+      <span class="suggestion-chip" onclick="quickSearch('Meta')">META</span>
+      <span class="suggestion-chip" onclick="quickSearch('Google')">GOOGL</span>
+    </div>
+  </section>
+
+  <!-- ── Error ── -->
+  <div id="error-box"></div>
+
+  <!-- ── Loader ── -->
+  <div id="loader">
+    <div class="loader-ring"></div>
+    <div class="loader-text">ANALYZING MARKET DATA</div>
+    <div class="loader-steps" id="loader-steps">
+      ▸ Fetching stock price...<br>
+      ▸ Collecting news headlines...<br>
+      ▸ Running sentiment analysis...<br>
+      ▸ Generating AI insight...
+    </div>
+  </div>
+
+  <!-- ── Results ── -->
+  <section id="results">
+
+    <!-- Company bar -->
+    <div class="company-bar">
+      <div>
+        <div class="company-name" id="res-company">—</div>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;">
+        <span class="company-ticker" id="res-ticker">—</span>
+        <span style="font-family:var(--mono);font-size:10px;color:var(--text-faint)" id="res-mcap">—</span>
+      </div>
+    </div>
+
+    <!-- Stats row -->
+    <div class="stats-row">
+      <div class="stat-card">
+        <div class="stat-label">Current Price</div>
+        <div class="stat-value" id="res-price">—</div>
+        <div class="stat-sub" id="res-currency">USD</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Daily Change</div>
+        <div class="stat-value" id="res-change">—</div>
+        <div class="stat-sub">vs. previous close</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Sentiment Score</div>
+        <div class="stat-value" id="res-score">—</div>
+        <div class="stat-sub">range: −1.0 to +1.0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">News Analysed</div>
+        <div class="stat-value" id="res-total">—</div>
+        <div class="stat-sub">recent headlines</div>
+      </div>
+    </div>
+
+    <!-- AI Insight (full width) -->
+    <div class="insight-panel">
+      <div class="insight-header">
+        <div class="panel-dot"></div>
+        <span class="panel-title">AI Market Insight</span>
+        <span class="insight-ai-badge">GEMINI PRO</span>
+      </div>
+      <div class="insight-body" id="res-insight">—</div>
+    </div>
+
+    <!-- Lower: Sentiment + Headlines -->
+    <div class="lower-grid">
+
+      <!-- Sentiment panel -->
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-dot"></div>
+          <span class="panel-title">Sentiment Breakdown</span>
+        </div>
+        <div class="panel-body">
+          <div class="sentiment-display">
+            <div class="sentiment-score-big" id="gauge-score">0.00</div>
+            <div><span class="sentiment-label-badge" id="gauge-badge">NEUTRAL</span></div>
+          </div>
+          <div class="gauge-wrap">
+            <div class="gauge-track">
+              <div class="gauge-fill" id="gauge-fill" style="width:50%"></div>
+            </div>
+            <div class="gauge-label-row">
+              <span>BEARISH</span><span>NEUTRAL</span><span>BULLISH</span>
+            </div>
+          </div>
+          <div style="margin-top:20px">
+            <div class="breakdown-row">
+              <span class="breakdown-key" style="color:var(--green)">Positive</span>
+              <div class="breakdown-bar-bg">
+                <div class="breakdown-bar" id="bar-pos" style="background:var(--green);width:0%"></div>
+              </div>
+              <span class="breakdown-pct" id="pct-pos">0%</span>
+            </div>
+            <div class="breakdown-row">
+              <span class="breakdown-key" style="color:var(--red)">Negative</span>
+              <div class="breakdown-bar-bg">
+                <div class="breakdown-bar" id="bar-neg" style="background:var(--red);width:0%"></div>
+              </div>
+              <span class="breakdown-pct" id="pct-neg">0%</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Headlines panel -->
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-dot"></div>
+          <span class="panel-title">Recent Headlines</span>
+        </div>
+        <div class="panel-body" id="res-headlines">
+          <!-- Injected by JS -->
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Per-headline sentiment table -->
+    <div class="panel" id="breakdown-panel" style="display:none">
+      <div class="panel-header">
+        <div class="panel-dot"></div>
+        <span class="panel-title">Per-Headline Sentiment</span>
+      </div>
+      <div class="panel-body" id="res-breakdown"></div>
+    </div>
+
+  </section>
+
+  <!-- ── Footer ── -->
+  <footer>
+    <span>MarketMind v1.0 — Hackathon Build</span>
+    <span>Data: Yahoo Finance · NewsAPI · HuggingFace · Gemini</span>
+  </footer>
+
+</div>
+
+<script>
+  // ─── Clock ──────────────────────────────────────────────────────────────
+  function updateClock() {
+    const now = new Date();
+    const h = String(now.getUTCHours()).padStart(2,'0');
+    const m = String(now.getUTCMinutes()).padStart(2,'0');
+    const s = String(now.getUTCSeconds()).padStart(2,'0');
+    document.getElementById('current-time').textContent = `${h}:${m}:${s} UTC`;
+  }
+  setInterval(updateClock, 1000);
+  updateClock();
+
+  // ─── Quick search chips ──────────────────────────────────────────────────
+  function quickSearch(company) {
+    document.getElementById('company-input').value = company;
+    runAnalysis();
+  }
+
+  // ─── Enter key ───────────────────────────────────────────────────────────
+  document.getElementById('company-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') runAnalysis();
+  });
+
+  // ─── Simple markdown → HTML renderer ────────────────────────────────────
+  function renderMarkdown(text) {
+    return text
+      .replace(/^### (.+)$/gm, '<h3>$1</h3>')
+      .replace(/^## (.+)$/gm, '<h2>$1</h2>')
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*(.+?)\*/g, '<em>$1</em>')
+      .replace(/^- (.+)$/gm, '<li>$1</li>')
+      .replace(/(<li>.*<\/li>)/gs, '<ul>$1</ul>')
+      .split('\n\n')
+      .filter(p => p.trim())
+      .map(p => p.startsWith('<h') || p.startsWith('<ul') ? p : `<p>${p.replace(/\n/g, '<br>')}</p>`)
+      .join('');
+  }
+
+  // ─── Core analysis function ──────────────────────────────────────────────
+  async function runAnalysis() {
+    const company = document.getElementById('company-input').value.trim();
+    if (!company) return;
+
+    const btn     = document.getElementById('analyze-btn');
+    const loader  = document.getElementById('loader');
+    const results = document.getElementById('results');
+    const errBox  = document.getElementById('error-box');
+
+    // Reset UI
+    btn.disabled = true;
+    btn.textContent = 'Analyzing...';
+    loader.style.display  = 'flex';
+    results.style.display = 'none';
+    errBox.style.display  = 'none';
+
+    try {
+      const url = `http://localhost:5000/analyze?company=${encodeURIComponent(company)}`;
+      const response = await fetch(url);
+      const data = await response.json();
+
+      if (!response.ok || data.error) {
+        throw new Error(data.error || `HTTP ${response.status}`);
+      }
+
+      renderResults(data);
+
+    } catch (err) {
+      errBox.textContent = `⚠  ${err.message}`;
+      errBox.style.display = 'block';
+    } finally {
+      loader.style.display = 'none';
+      btn.disabled = false;
+      btn.textContent = 'Analyze →';
+    }
+  }
+
+  // ─── Render results into DOM ─────────────────────────────────────────────
+  function renderResults(d) {
+    const s = d.sentiment;
+
+    // Company bar
+    document.getElementById('res-company').textContent = d.company || '—';
+    document.getElementById('res-ticker').textContent  = d.ticker  || '—';
+    document.getElementById('res-mcap').textContent    = `Mkt Cap: ${d.market_cap || 'N/A'}`;
+
+    // Stats
+    document.getElementById('res-price').textContent = `$${d.price.toFixed(2)}`;
+    document.getElementById('res-currency').textContent = d.currency || 'USD';
+
+    const changeEl = document.getElementById('res-change');
+    if (d.change_pct !== null && d.change_pct !== undefined) {
+      const sign = d.change_pct >= 0 ? '+' : '';
+      changeEl.textContent = `${sign}${d.change_pct.toFixed(2)}%`;
+      changeEl.className = 'stat-value ' + (d.change_pct >= 0 ? 'positive' : 'negative');
+    } else {
+      changeEl.textContent = 'N/A';
+      changeEl.className = 'stat-value';
+    }
+
+    const scoreEl = document.getElementById('res-score');
+    scoreEl.textContent = s.score.toFixed(4);
+    scoreEl.className = 'stat-value ' +
+      (s.label === 'POSITIVE' ? 'positive' : s.label === 'NEGATIVE' ? 'negative' : 'neutral');
+
+    document.getElementById('res-total').textContent = s.total;
+
+    // AI Insight
+    document.getElementById('res-insight').innerHTML = renderMarkdown(d.insight || 'No insight available.');
+
+    // Gauge
+    const gaugeScore = document.getElementById('gauge-score');
+    const gaugeBadge = document.getElementById('gauge-badge');
+    const gaugeFill  = document.getElementById('gauge-fill');
+
+    gaugeScore.textContent = s.score.toFixed(4);
+    gaugeScore.className = 'sentiment-score-big ' +
+      (s.label === 'POSITIVE' ? 'positive' : s.label === 'NEGATIVE' ? 'negative' : 'neutral');
+
+    gaugeBadge.textContent = s.label;
+    gaugeBadge.className = 'sentiment-label-badge ' +
+      (s.label === 'POSITIVE' ? 'badge-positive' : s.label === 'NEGATIVE' ? 'badge-negative' : 'badge-neutral');
+
+    // Map score [-1,1] → [0,100]% for gauge
+    const fillPct = ((s.score + 1) / 2) * 100;
+    gaugeFill.style.width = `${fillPct}%`;
+    gaugeFill.style.background = s.label === 'POSITIVE'
+      ? 'linear-gradient(90deg, #00cc7a, #00ff9d)'
+      : s.label === 'NEGATIVE'
+        ? 'linear-gradient(90deg, #cc3345, #ff4757)'
+        : 'linear-gradient(90deg, #e6a800, #ffd32a)';
+
+    // Breakdown bars
+    document.getElementById('bar-pos').style.width = `${s.positive_pct}%`;
+    document.getElementById('bar-neg').style.width = `${s.negative_pct}%`;
+    document.getElementById('pct-pos').textContent = `${s.positive_pct}%`;
+    document.getElementById('pct-neg').textContent = `${s.negative_pct}%`;
+
+    // Headlines list
+    const hlContainer = document.getElementById('res-headlines');
+    if (d.headlines && d.headlines.length > 0) {
+      hlContainer.innerHTML = d.headlines.slice(0,6).map(h => `
+        <div class="headline-item">
+          <div class="headline-dot"></div>
+          <span class="headline-text">${escHtml(h)}</span>
+        </div>
+      `).join('');
+    } else {
+      hlContainer.innerHTML = '<span style="font-family:var(--mono);font-size:11px;color:var(--text-faint)">No headlines found.</span>';
+    }
+
+    // Per-headline breakdown table
+    const bdPanel = document.getElementById('breakdown-panel');
+    const bdContainer = document.getElementById('res-breakdown');
+    if (s.breakdown && s.breakdown.length > 0) {
+      bdPanel.style.display = 'block';
+      bdContainer.innerHTML = s.breakdown.map(b => {
+        const isPos = b.label === 'POSITIVE';
+        const color = isPos ? 'var(--green)' : 'var(--red)';
+        return `
+          <div style="display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--border);">
+            <span style="font-family:var(--mono);font-size:10px;width:70px;flex-shrink:0;color:${color}">${b.label}</span>
+            <span style="font-size:12px;color:var(--text-dim);flex:1;line-height:1.5">${escHtml(b.headline)}</span>
+            <span style="font-family:var(--mono);font-size:10px;color:var(--text-faint);white-space:nowrap">${(b.confidence*100).toFixed(1)}%</span>
+          </div>
+        `;
+      }).join('');
+    } else {
+      bdPanel.style.display = 'none';
+    }
+
+    // Show results
+    document.getElementById('results').style.display = 'block';
+
+    // Scroll into view
+    setTimeout(() => {
+      document.getElementById('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 100);
+  }
+
+  function escHtml(str) {
+    return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+</script>
+</body>
+</html>

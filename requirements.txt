@@ -1,0 +1,22 @@
+# MarketMind — Python Dependencies
+# Install with: pip install -r requirements.txt
+
+# Web framework
+flask==3.0.3
+flask-cors==4.0.1
+
+# Stock market data
+yfinance==0.2.40
+
+# HTTP requests (NewsAPI)
+requests==2.32.3
+
+# NLP / Sentiment analysis
+transformers==4.41.2
+torch==2.3.1           # CPU build — use torch==2.3.1+cu118 for GPU (CUDA 11.8)
+
+# Generative AI
+google-generativeai==0.7.2
+
+# Environment variable management
+python-dotenv==1.0.1
