@@ -1,0 +1,1 @@
+# market-mind-generative-ai
